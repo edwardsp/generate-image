@@ -18,8 +18,10 @@ Options:
                   endpoint is used instead of /images/generations (img2img).
   --mask          Optional mask PNG for inpainting (only used with --image).
 
-Credentials/config (env, with sensible defaults):
-  AZURE_OPENAI_API_KEY            required (auto-sourced from ~/ai-models-out/foundry.env)
+Authentication: Microsoft Entra ID token from the signed-in Azure CLI (`az login`);
+the identity needs Cognitive Services User (or Foundry User) on the resource. No API key.
+
+Config (env, auto-sourced from ~/ai-models-out/foundry.env, with sensible defaults):
   AZURE_OPENAI_ENDPOINT          default https://paul-ai-models.cognitiveservices.azure.com/
   AZURE_OPENAI_IMAGE_DEPLOYMENT  default gpt-image-2.5-flare
   AZURE_OPENAI_IMAGE_API_VERSION default 2025-04-01-preview
@@ -28,6 +30,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -36,6 +39,7 @@ import uuid
 from image_options import ImageOptions, parse_args
 
 FOUNDRY_ENV = os.path.expanduser("~/ai-models-out/foundry.env")
+TOKEN_RESOURCE = "https://cognitiveservices.azure.com"
 
 _MIME = {
     ".png": "image/png",
@@ -55,6 +59,21 @@ def load_env_file(path):
             m = pat.match(line)
             if m and m.group(1) not in os.environ:
                 os.environ[m.group(1)] = m.group(2)
+
+
+def get_token():
+    """Return a Microsoft Entra ID access token from the signed-in Azure CLI."""
+    cmd = ["az", "account", "get-access-token", "--resource", TOKEN_RESOURCE,
+           "--query", "accessToken", "--output", "tsv"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"ERROR: could not run the Azure CLI (az) for an Entra ID token: {e}")
+    token = result.stdout.strip()
+    if result.returncode != 0 or not token:
+        sys.exit("ERROR: could not get an Entra ID token from the Azure CLI; run 'az login'.\n"
+                 + result.stderr.strip())
+    return token
 
 
 def _mime_for(path):
@@ -88,7 +107,7 @@ def encode_multipart(fields, files):
 
 
 def build_generation_request(
-    url: str, key: str, args: ImageOptions,
+    url: str, token: str, args: ImageOptions,
 ) -> urllib.request.Request:
     payload = json.dumps(
         {"prompt": args.prompt, "size": args.size, "quality": args.quality, "n": 1}
@@ -96,13 +115,13 @@ def build_generation_request(
     return urllib.request.Request(
         url,
         data=payload,
-        headers={"api-key": key, "Content-Type": "application/json"},
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         method="POST",
     )
 
 
 def build_edit_request(
-    url: str, key: str, args: ImageOptions,
+    url: str, token: str, args: ImageOptions,
 ) -> urllib.request.Request:
     fields = [("prompt", args.prompt), ("size", args.size), ("quality", args.quality), ("n", 1)]
     files = []
@@ -118,7 +137,7 @@ def build_edit_request(
     return urllib.request.Request(
         url,
         data=body,
-        headers={"api-key": key, "Content-Type": ctype},
+        headers={"Authorization": f"Bearer {token}", "Content-Type": ctype},
         method="POST",
     )
 
@@ -127,9 +146,7 @@ def main(argv):
     load_env_file(FOUNDRY_ENV)
     args = parse_args(argv)
 
-    key = os.environ.get("AZURE_OPENAI_API_KEY")
-    if not key:
-        sys.exit("ERROR: AZURE_OPENAI_API_KEY not set (and not found in %s)" % FOUNDRY_ENV)
+    token = get_token()
 
     endpoint = os.environ.get(
         "AZURE_OPENAI_ENDPOINT", "https://paul-ai-models.cognitiveservices.azure.com/"
@@ -140,9 +157,9 @@ def main(argv):
     mode = "edits" if args.image else "generations"
     url = f"{endpoint}/openai/deployments/{deployment}/images/{mode}?api-version={api_version}"
     if args.image:
-        req = build_edit_request(url, key, args)
+        req = build_edit_request(url, token, args)
     else:
-        req = build_generation_request(url, key, args)
+        req = build_generation_request(url, token, args)
 
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:

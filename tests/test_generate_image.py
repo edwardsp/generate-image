@@ -83,7 +83,7 @@ def test_extended_quality_when_new_model(quality: str) -> None:
     # Given the new model quality controls.
     argv = ["prompt", "out", "--model", "sunburst", "--quality", quality]
     # When constructing a generation request.
-    request = image.build_generation_request("https://example.test", "test-key",
+    request = image.build_generation_request("https://example.test", "test-token",
                                              image.parse_args(argv))
     # Then quality is passed through unchanged.
     assert request.data is not None
@@ -94,8 +94,10 @@ def test_generation_request_when_no_reference() -> None:
     # Given the legacy generation arguments.
     args = image.parse_args(["prompt", "out"])
     # When constructing the JSON request.
-    request = image.build_generation_request("https://example.test", "test-key", args)
-    # Then the existing payload is unchanged.
+    request = image.build_generation_request("https://example.test", "test-token", args)
+    # Then the existing payload is unchanged and the Entra ID token is the only credential.
+    assert request.get_header("Authorization") == "Bearer test-token"
+    assert request.get_header("Api-key") is None
     assert request.data is not None
     assert json.loads(request.data) == {
         "prompt": "prompt", "size": "1024x1024", "quality": "high", "n": 1,
@@ -111,7 +113,7 @@ def test_edit_request_when_references_and_mask(count: int, tmp_path: Path) -> No
     mask.write_bytes(b"mask-content")
     argv = ["prompt", "out", "--mask", str(mask)] + ["-i", str(source)] * count
     # When constructing the multipart edit request.
-    request = image.build_edit_request("https://example.test", "test-key",
+    request = image.build_edit_request("https://example.test", "test-token",
                                       image.parse_args(argv))
     # Then references and the mask retain their API field names and contents.
     assert request.data is not None

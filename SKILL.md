@@ -37,8 +37,9 @@ Two things are always needed: **a prompt** and **an output filename**.
 
 ## Prerequisites
 
-- `AZURE_OPENAI_API_KEY` in the environment. It is auto-loaded from
-  `~/ai-models-out/foundry.env` if not already set, so this normally just works.
+- Azure CLI signed in (`az login`) as an identity with Cognitive Services User or
+  Foundry User on `paul-ai-models`. The script authenticates with a Microsoft Entra ID
+  token from `az account get-access-token`; no API key is used.
 - Deployments `gpt-image-2`, `gpt-image-2.5-flare`, and `gpt-image-2.5-sunburst`
   on `paul-ai-models` (already provisioned, GlobalStandard, East US 2).
 
@@ -142,5 +143,5 @@ python3 ~/.config/opencode/skills/generate-image/scripts/generate_image.py \
   requests were accepted on both 2.5 models, but Sunburst failed visual validation
   (see warning above); edits are not pixel-lock guarantees.
 - For custom deployment names without `--model`, the server validates model-specific
-  size support; `xhigh/max` require a known 2.5 profile. Environment endpoint/key/API
+  size support; `xhigh/max` require a known 2.5 profile. Environment endpoint/API
   version overrides and env-file loading remain supported.

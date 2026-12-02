@@ -24,19 +24,20 @@ OpenCode will pick up the skill from `SKILL.md` automatically.
 
 ## Configure
 
-You need an Azure OpenAI / AI Foundry image deployment. Provide credentials and
-config via environment variables:
+You need an Azure OpenAI / AI Foundry image deployment on a resource with a custom
+subdomain endpoint, and the Azure CLI signed in (`az login`) as an identity with the
+**Cognitive Services User** role on that resource. The script authenticates with a
+Microsoft Entra ID token from `az account get-access-token`; API keys are not used.
+Configure with environment variables:
 
 | Variable | Required | Default |
 |---|---|---|
-| `AZURE_OPENAI_API_KEY` | ✅ | — |
 | `AZURE_OPENAI_ENDPOINT` | — | `https://<your-resource>.cognitiveservices.azure.com/` |
 | `AZURE_OPENAI_IMAGE_DEPLOYMENT` | — | `gpt-image-2.5-flare` |
 | `AZURE_OPENAI_IMAGE_API_VERSION` | — | `2025-04-01-preview` |
 
 The script also auto-loads variables from `~/ai-models-out/foundry.env` if that file
-exists. **Never commit your API key** — it is read from the environment (or a local,
-git-ignored env file) at runtime. This repo contains no credentials.
+exists. This repo contains no credentials.
 
 ## Usage
 
